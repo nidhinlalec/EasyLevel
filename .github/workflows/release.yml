@@ -1,0 +1,28 @@
+name: Release EasyLevel
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Android tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y aapt apksigner zipalign dalvik-exchange android-sdk-platform-23
+      - name: Build APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYPASS: ${{ secrets.KEYPASS }}
+        run: |
+          test -n "$KEYSTORE_BASE64" -a -n "$KEYPASS" || { echo "Add the KEYSTORE_BASE64 and KEYPASS secrets first"; exit 1; }
+          unzip -q source.zip -d "$RUNNER_TEMP/src"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.p12"
+          KEYSTORE="$RUNNER_TEMP/key.p12" sh "$RUNNER_TEMP/src/build.sh" "$GITHUB_REPOSITORY" "$((GITHUB_RUN_NUMBER + 1))" "1.$GITHUB_RUN_NUMBER"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          B="$RUNNER_TEMP/src/build"
+          gh release create "v1.$GITHUB_RUN_NUMBER" "$B/EasyLevel.apk" "$B/version.json" --title "EasyLevel 1.$GITHUB_RUN_NUMBER" --notes "EasyLevel 1.$GITHUB_RUN_NUMBER" --latest
