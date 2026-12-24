@@ -1,0 +1,34 @@
+name: Web app
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Release EasyLevel]
+    types: [completed]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build web app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(gh release view --json tagName -q .tagName 2>/dev/null || echo v1.0)
+          unzip -q source.zip -d "$RUNNER_TEMP/src"
+          sh "$RUNNER_TEMP/src/build-web.sh" "${TAG#v}"
+          cp -r "$RUNNER_TEMP/src/build/web" "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site
+      - id: deploy
+        uses: actions/deploy-pages@v4
